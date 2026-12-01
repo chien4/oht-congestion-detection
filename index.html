@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vision-Based Congestion Detection for OHTs</title>
+<meta name="description" content="Detecting congestion in overhead hoist transport (OHT) systems from the monitoring display video alone.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=39">
+</head>
+<body>
+
+<nav class="topnav">
+  <div class="wrap navin">
+    <a href="#top" class="brand"><img src="assets/img/kaist_sm.png" alt="KAIST" width="28" height="28">OHT Congestion</a>
+    <a href="#problem">Problem</a><a href="#definition">Definition</a><a href="#method">Method</a><a href="#results">Results</a><a href="#limits">Limitations</a>
+  </div>
+</nav>
+
+<!-- ============ 1. HERO ============ -->
+<header class="hero" id="top">
+  <div class="wrap">
+    <p class="venue">KAIST · Data and AI Manufacturing Lab</p>
+    <h1>Automated Vision-Based Congestion Detection<br>System for Overhead Hoist Transports</h1>
+    <p class="authors">Chien Shih Sun<sup>1</sup> · Young Jae Jang<sup>1,2</sup></p>
+    <p class="affil"><sup>1</sup>Department of Data Science, KAIST &nbsp;·&nbsp; <sup>2</sup>Research and Development, DAIM Technology</p>
+    <figure class="teaser">
+      <div class="vclip"><video src="assets/video/xms_detection.mp4" autoplay muted loop playsinline></video></div>
+      <figcaption>Detection on a monitoring display video from xMS (without fine-tuning)</figcaption>
+    </figure>
+  </div>
+</header>
+
+<section class="stats wrap">
+  <div class="stat"><span class="num">0.89</span><span class="lbl">time-step F1<br><em>direct rule: 0.71</em></span></div>
+  <div class="stat"><span class="num">0.1 s</span><span class="lbl">every segment, every step<br><em>real time</em></span></div>
+  <div class="stat"><span class="num">2 / 2</span><span class="lbl">new sites beat the rule<br><em>without retraining</em></span></div>
+</section>
+
+<!-- ============ 2. PROBLEM ============ -->
+<section class="wrap" id="problem">
+  <h2>Problem</h2>
+  <div class="two oht">
+    <figure>
+      <img src="assets/img/oht_system.jpg" alt="OHT, track and FOUP in a fab">
+      <figcaption>OHT, track and FOUP</figcaption>
+    </figure>
+    <div>
+      <p><b>Overhead hoist transports (OHTs)</b> carry wafers in FOUPs along ceiling tracks.</p>
+      <p>The track is single-lane, so one stopped OHT blocks all OHTs behind it.</p>
+      <p>Heavy congestion occurred in 30% of runs at 88% vehicle utilization [1], delaying deliveries and reducing production efficiency.</p>
+    </div>
+  </div>
+  <div class="two prob mt">
+    <figure>
+      <div class="ba" id="ba">
+        <img src="assets/img/display_marked.png?v=7" alt="Display with congestion marked">
+        <div class="ba-top"><img src="assets/img/display_raw.png?v=7" alt="Raw display"></div>
+        <div class="ba-handle"><span>⇆</span></div>
+        <input type="range" min="0" max="100" value="50" aria-label="Compare raw and marked display">
+      </div>
+      <figcaption class="nowrap">Drag: <b>today</b>, the raw display ⇆ <b>goal</b>, congestion marked automatically</figcaption>
+    </figure>
+    <div>
+      <p>To build a detector that any fab can use, we need:</p>
+      <ol class="needs">
+        <li><b>A real-time definition</b><span>To detect congestion, we must first define it, and no agreed real-time definition exists yet.</span></li>
+        <li><b>A display-only input</b><span>Every fab already has the display, while the log needs control-system integration.</span></li>
+        <li><b>Any site</b><span>Each fab has a different layout and screen.</span></li>
+      </ol>
+    </div>
+  </div>
+  <div class="goal"><b>Goal</b> Detect congestion on every segment, every 0.1 s, from the monitoring display video alone, and transfer to new sites.</div>
+
+  <h3 class="mt">Why video, not the log?</h3>
+  <div class="tscroll"><table>
+    <thead><tr><th></th><th>Log</th><th>Monitoring display</th></tr></thead>
+    <tbody>
+      <tr><td>Access</td><td>Inside the vendor’s control system</td><td class="good">Already on operator PCs</td></tr>
+      <tr><td>Connection</td><td>Needs control-system integration</td><td class="good">Read-only, one-way</td></tr>
+      <tr><td>Vendor</td><td>Vendor-specific format</td><td class="good">Every vendor provides one</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ 3. DEFINITION ============ -->
+<section class="wrap" id="definition">
+  <h2>Congestion definition</h2>
+  <p class="lead">Congestion cannot be measured directly, so we choose the rule that best matches its measurable effect: delay.<br>Judge each segment when an OHT enters; check at exit whether that OHT was delayed.</p>
+
+  <div class="card defcard">
+    <div class="dscroll"><svg id="defanim" viewBox="0 0 900 250" role="img" aria-label="One OHT trip: judged at entry, delay checked at exit">
+      <defs>
+        <marker id="arrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#C26A12"/></marker>
+      </defs>
+      <line class="trk" x1="20" x2="880" y1="150" y2="150"/>
+      <line class="seg" x1="250" x2="690" y1="150" y2="150"/>
+      <line class="cut" x1="250" x2="250" y1="128" y2="172"/><line class="cut" x1="690" x2="690" y1="128" y2="172"/>
+      <text class="lbl" x="135" y="182">s − 1</text><text class="lbl seglbl" x="470" y="182">segment s</text><text class="lbl" x="785" y="182">s + 1</text>
+
+      <g class="xbox st1">
+        <line x1="250" x2="250" y1="88" y2="128"/>
+        <rect x="140" y="28" width="220" height="60" rx="10"/>
+        <text x="250" y="54" class="bt">X<tspan class="sub" dy="5">j</tspan><tspan dy="-5"> = g(S</tspan><tspan class="sub" dy="5">s</tspan><tspan dy="-5">(t</tspan><tspan class="sub" dy="5">in</tspan><tspan dy="-5">))</tspan></text>
+        <text x="250" y="76" class="st">at entry, real time</text>
+      </g>
+      <g class="ybox st4">
+        <line x1="690" x2="690" y1="88" y2="128"/>
+        <rect x="570" y="28" width="240" height="60" rx="10"/>
+        <text x="690" y="54" class="bt">Y<tspan class="sub" dy="5">j</tspan><tspan dy="-5"> = 1 if A</tspan><tspan class="sub" dy="5">j</tspan><tspan dy="-5"> / I</tspan><tspan class="sub" dy="5">s</tspan><tspan dy="-5"> ≥ R</tspan><tspan class="sub" dy="5">0</tspan></text>
+        <text x="690" y="76" class="st">after exit, known later</text>
+      </g>
+      <g class="atime st4">
+        <line x1="252" x2="688" y1="212" y2="212" marker-start="url(#arrO)" marker-end="url(#arrO)"/>
+        <text x="470" y="236">actual travel time A<tspan class="sub" dy="5">j</tspan><tspan dy="-5"> = t</tspan><tspan class="sub" dy="5">out</tspan><tspan dy="-5"> − t</tspan><tspan class="sub" dy="5">in</tspan></text>
+      </g>
+
+      <g class="veh q q1"><rect x="0" y="137" width="58" height="26" rx="6"/><rect class="w1" x="9" y="144" width="18" height="12" rx="2"/><rect class="w2" x="35" y="144" width="12" height="12" rx="2"/></g>
+      <g class="veh q q2"><rect x="0" y="137" width="58" height="26" rx="6"/><rect class="w1" x="9" y="144" width="18" height="12" rx="2"/><rect class="w2" x="35" y="144" width="12" height="12" rx="2"/></g>
+      <text class="qlbl" x="620" y="124">queue ahead</text>
+      <g class="veh j"><rect x="0" y="137" width="58" height="26" rx="6"/><rect class="w1" x="9" y="144" width="18" height="12" rx="2"/><rect class="w2" x="35" y="144" width="12" height="12" rx="2"/><text x="29" y="124" class="jl">OHT j</text><text x="29" y="106" class="wait">waiting…</text></g>
+    </svg></div>
+    <div class="stepbar">
+      <button class="chip" id="dprev" aria-label="Previous step">‹ Back</button>
+      <p id="dcap" aria-live="polite"></p>
+      <button class="chip next" id="dnext">Next ›</button>
+    </div>
+    <div class="dots" id="ddots"><i></i><i></i><i></i><i></i></div>
+    <p class="note">R<sub>0</sub> = 2.05 is the 99th percentile of A<sub>j</sub> / I<sub>s</sub> for an OHT alone, the only OHT on the segment for its whole pass.</p>
+  </div>
+
+  <div class="grid4 mt">
+    <div class="tile"><span class="n">1</span><b>20 candidate rules</b><p>From earlier studies: 5 measures × thresholds.</p>
+      <div class="fx">g<sub>(d,θ)</sub>(S) = 𝟙[ m<sub>d</sub>(S) ≷ θ ]<br>|𝒢| = 20</div></div>
+    <div class="tile tg"><span class="n">2</span><b>Judge at entry</b><p>Is segment s congested now?</p>
+      <div class="fx">X<sub>j</sub> = g( S<sub>s</sub>(t<sub>j</sub><sup>in</sup>) ) ∈ {0, 1}</div></div>
+    <div class="tile to"><span class="n">3</span><b>Check delay at exit</b><p>Was this OHT delayed?</p>
+      <div class="fx">Y<sub>j</sub> = 𝟙[ A<sub>j</sub> / I<sub>s</sub> ≥ R<sub>0</sub> ]<br>R<sub>0</sub> = Q<sub>0.99</sub>(R | alone) = 2.05</div></div>
+    <div class="tile"><span class="n">4</span><b>Keep the best</b><p>Score each rule with Youden’s J.</p>
+      <div class="fx">J = DR − FAR<br>DR = P(X=1 | Y=1)<br>FAR = P(X=1 | Y=0)<br>g* = arg max J</div></div>
+  </div>
+  <p class="note">d ∈ {SI, SRI, RCI, Stop, TG}, m<sub>d</sub>: measure of d, S<sub>s</sub>(t): state of segment s at time t, A<sub>j</sub> = t<sub>j</sub><sup>out</sup> − t<sub>j</sub><sup>in</sup>: actual travel time, I<sub>s</sub> = L<sub>s</sub> / v<sub>max</sub>: ideal travel time.</p>
+  <div class="goal"><b>Selected rule</b> A segment is congested while at least one transporting or retrieving OHT on it is stopped.</div>
+</section>
+
+<!-- ============ 4. METHOD ============ -->
+<section class="wrap" id="method">
+  <h2>Method</h2>
+  <div class="dscroll"><svg id="lanes" viewBox="0 0 1000 500" role="img" aria-label="Proposed method in four lanes"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8A94A6"/></marker><marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2E7D4F"/></marker></defs><rect class="lane" x="0" y="10" width="1000" height="100" rx="10"/><rect class="ln" x="14" y="26" width="24" height="24" rx="5"/><text class="lnn" x="26" y="43">1</text><text class="lname" x="48" y="44">Labeling</text><text class="lsub" x="48" y="66">makes labels</text><text class="lsub" x="48" y="83">from the log</text><g class="bx "><rect x="238" y="28" width="168" height="64" rx="8"/><text class="b1" x="322.0" y="57.0">Simulation log</text><text class="b2" x="322.0" y="77.0">exact state S<tspan class="sb" dy="4">s</tspan><tspan dy="-4">(t)</tspan></text></g><g class="bx lab"><rect x="622" y="28" width="168" height="64" rx="8"/><text class="b1" x="706.0" y="57.0">Congestion label</text><text class="b2" x="706.0" y="77.0">C<tspan class="sb" dy="4">s</tspan><tspan dy="-4">(t) = g*(</tspan>S<tspan class="sb" dy="4">s</tspan><tspan dy="-4">(t)</tspan>)</text></g><line class="ar" x1="410" y1="60" x2="616" y2="60" marker-end="url(#ah)"/><text class="al" x="513.0" y="52">selected rule g*</text><rect class="lane" x="0" y="120" width="1000" height="100" rx="10"/><rect class="ln" x="14" y="136" width="24" height="24" rx="5"/><text class="lnn" x="26" y="153">2</text><text class="lname" x="48" y="154">Feature design</text><text class="lsub" x="48" y="176">designs features</text><text class="lsub" x="48" y="193">from rule errors</text><g class="bx "><rect x="238" y="138" width="168" height="64" rx="8"/><text class="b1" x="322.0" y="167.0">Video</text><text class="b2" x="322.0" y="187.0">dev runs</text></g><g class="bx "><rect x="430" y="138" width="168" height="64" rx="8"/><text class="b1" x="514.0" y="167.0">Direct rule output</text><text class="b2" x="514.0" y="187.0">g*(Ŝ<tspan class="sb" dy="4">s</tspan><tspan dy="-4">(t)</tspan>)</text></g><g class="bx "><rect x="622" y="138" width="168" height="64" rx="8"/><text class="b1" x="706.0" y="167.0">Error analysis</text><text class="b2" x="706.0" y="187.0">vs. congestion label</text></g><g class="bx feat"><rect x="814" y="138" width="168" height="64" rx="8"/><text class="b1" x="898.0" y="167.0">42 features</text><text class="b2" x="898.0" y="187.0">designed</text></g><line class="ar" x1="410" y1="170" x2="424" y2="170" marker-end="url(#ah)"/><line class="ar" x1="602" y1="170" x2="616" y2="170" marker-end="url(#ah)"/><line class="ar" x1="794" y1="170" x2="808" y2="170" marker-end="url(#ah)"/><line class="ard" x1="706.0" y1="94" x2="706.0" y2="134" marker-end="url(#ah)"/><rect class="lane" x="0" y="230" width="1000" height="100" rx="10"/><rect class="ln" x="14" y="246" width="24" height="24" rx="5"/><text class="lnn" x="26" y="263">3</text><text class="lname" x="48" y="264">Training</text><text class="lsub" x="48" y="286">learns from joined</text><text class="lsub" x="48" y="303">features and labels [2]</text><g class="bx "><rect x="238" y="248" width="168" height="64" rx="8"/><text class="b1" x="322.0" y="277.0">Video + log</text><text class="b2" x="322.0" y="297.0">train runs</text></g><g class="bx feat"><rect x="430" y="242" width="168" height="32" rx="8"/><text class="b1 sm" x="514.0" y="263.0">42 features (video)</text></g><g class="bx lab"><rect x="430" y="286" width="168" height="32" rx="8"/><text class="b1 sm" x="514.0" y="307.0">Congestion label (log)</text></g><g class="bx "><rect x="622" y="248" width="168" height="64" rx="8"/><text class="b1" x="706.0" y="285.0">Train LightGBM</text></g><line class="ar" x1="410" y1="280" x2="424" y2="260" marker-end="url(#ah)"/><line class="ar" x1="410" y1="280" x2="424" y2="300" marker-end="url(#ah)"/><line class="ar" x1="602" y1="258" x2="616" y2="276" marker-end="url(#ah)"/><line class="ar" x1="602" y1="302" x2="616" y2="284" marker-end="url(#ah)"/><line class="div" x1="110" x2="1000" y1="355" y2="355"/><text class="dv" x="4" y="349">▲ Offline</text><text class="dv" x="4" y="371">▼ Online</text><rect class="lane" x="0" y="390" width="1000" height="100" rx="10"/><rect class="ln" x="14" y="406" width="24" height="24" rx="5"/><text class="lnn" x="26" y="423">4</text><text class="lname" x="48" y="424">Deployment</text><text class="lsub" x="48" y="446">detects from</text><text class="lsub" x="48" y="463">video only</text><g class="bx "><rect x="238" y="408" width="168" height="64" rx="8"/><text class="b1" x="322.0" y="437.0">Video</text><text class="b2" x="322.0" y="457.0">test runs, new sites</text></g><g class="bx feat"><rect x="430" y="408" width="168" height="64" rx="8"/><text class="b1" x="514.0" y="445.0">42 features</text></g><g class="bx mod"><rect x="622" y="408" width="168" height="64" rx="8"/><text class="b1" x="706.0" y="445.0">Trained model</text></g><g class="bx out"><rect x="814" y="408" width="168" height="64" rx="8"/><text class="b1" x="898.0" y="437.0">Congested or not</text><text class="b2" x="898.0" y="457.0">every 0.1 s</text></g><line class="ar" x1="410" y1="440" x2="424" y2="440" marker-end="url(#ah)"/><line class="ar" x1="602" y1="440" x2="616" y2="440" marker-end="url(#ah)"/><line class="ar" x1="794" y1="440" x2="808" y2="440" marker-end="url(#ah)"/><line class="arg" x1="706.0" y1="314" x2="706.0" y2="404" marker-end="url(#ahg)"/></svg></div>
+  <p class="note">S<sub>s</sub>(t): exact state from the simulation log · Ŝ<sub>s</sub>(t): state estimated from video · C<sub>s</sub>(t): label of segment s at time t · Lane 4 uses the same feature definitions as lane 2.</p>
+
+
+  <h3 class="mt">From video to features</h3>
+  <div class="card defcard">
+    <div class="dscroll"><svg id="methanim" viewBox="0 0 900 320" role="img" aria-label="From display video to a feature table"><g class="disp"><rect class="scr" x="20" y="20" width="860" height="280" rx="14"/><polyline class="raw" points="60,60 840,60 840,260 60,260 60,60"/><line class="raw" x1="450" y1="60" x2="450" y2="260"/><line class="port" x1="220" y1="60" x2="220" y2="74"/><rect class="mach" x="204" y="74" width="32" height="20" rx="3"/><text class="machl" x="220" y="88" text-anchor="middle">L</text><line class="port" x1="680" y1="60" x2="680" y2="74"/><rect class="mach" x="664" y="74" width="32" height="20" rx="3"/><text class="machl" x="680" y="88" text-anchor="middle">U</text><line class="port" x1="680" y1="260" x2="680" y2="246"/><rect class="mach" x="664" y="226" width="32" height="20" rx="3"/><text class="machl" x="680" y="240" text-anchor="middle">U</text><polyline class="sg sg-s1" points="220,60 450,60" style="--c:#F2C14E"/><polyline class="sg sg-s2" points="450,60 680,60" style="--c:#6CC3D5"/><polyline class="sg sg-s3" points="680,60 840,60 840,260 680,260" style="--c:#B39DDB"/><polyline class="sg sg-s4" points="680,260 450,260" style="--c:#8BD17C"/><polyline class="sg sg-s5" points="450,260 60,260 60,60 220,60" style="--c:#F49B7A"/><polyline class="sg sg-s6" points="450,260 450,60" style="--c:#7FA7F0"/><circle class="cutp" cx="220" cy="60" r="6"/><circle class="cutp" cx="450" cy="60" r="6"/><circle class="cutp" cx="680" cy="60" r="6"/><circle class="cutp" cx="680" cy="260" r="6"/><circle class="cutp" cx="450" cy="260" r="6"/><text class="sgl" x="300" y="44" text-anchor="middle" style="fill:#F2C14E">s1</text><text class="sgl" x="600" y="44" text-anchor="middle" style="fill:#6CC3D5">s2</text><text class="sgl" x="822" y="112" text-anchor="end" style="fill:#B39DDB">s3</text><text class="sgl" x="580" y="284" text-anchor="middle" style="fill:#8BD17C">s4</text><text class="sgl" x="40" y="160" text-anchor="end" style="fill:#F49B7A">s5</text><text class="sgl" x="466" y="112" text-anchor="start" style="fill:#7FA7F0">s6</text><text class="cutl" x="450" y="44" text-anchor="middle">merge</text><text class="cutl" x="450" y="290" text-anchor="middle">branch</text><rect class="oht" x="363.0" y="55.0" width="18" height="10" rx="2"/><g class="bb stop"><rect x="357.0" y="49.0" width="30" height="22" rx="3"/><text x="372" y="44.0" text-anchor="middle">#7</text></g><rect class="oht" x="389.0" y="55.0" width="18" height="10" rx="2"/><g class="bb stop"><rect x="383.0" y="49.0" width="30" height="22" rx="3"/><text x="398" y="44.0" text-anchor="middle">#3</text></g><rect class="oht" x="415.0" y="55.0" width="18" height="10" rx="2"/><g class="bb stop"><rect x="409.0" y="49.0" width="30" height="22" rx="3"/><text x="424" y="44.0" text-anchor="middle">#12</text></g><rect class="oht" x="561.0" y="55.0" width="18" height="10" rx="2"/><g class="bb"><rect x="555.0" y="49.0" width="30" height="22" rx="3"/><text x="570" y="44.0" text-anchor="middle">#5</text></g><rect class="oht" x="835.0" y="161.0" width="10" height="18" rx="2"/><g class="bb"><rect x="829.0" y="155.0" width="22" height="30" rx="3"/><text x="855" y="174" text-anchor="start">#9</text></g><rect class="oht" x="55.0" y="141.0" width="10" height="18" rx="2"/><g class="bb"><rect x="49.0" y="135.0" width="22" height="30" rx="3"/><text x="75" y="154" text-anchor="start">#2</text></g><rect class="oht" x="251.0" y="255.0" width="18" height="10" rx="2"/><g class="bb"><rect x="245.0" y="249.0" width="30" height="22" rx="3"/><text x="260" y="244.0" text-anchor="middle">#11</text></g><rect class="oht" x="445.0" y="171.0" width="10" height="18" rx="2"/><g class="bb"><rect x="439.0" y="165.0" width="22" height="30" rx="3"/><text x="465" y="184" text-anchor="start">#4</text></g><text class="stoptag" x="398" y="96" text-anchor="middle">stopped 4.2 s</text></g><g class="tbl"><rect class="th" x="505" y="30" width="380" height="30" rx="6"/><text class="thx" x="530" y="50" text-anchor="middle">OHT</text><text class="thx" x="600" y="50" text-anchor="middle">time (s)</text><text class="thx" x="685" y="50" text-anchor="middle">segment</text><text class="thx" x="770" y="50" text-anchor="middle">speed</text><text class="thx" x="850" y="50" text-anchor="middle">stopped</text><g class="tr"><line class="rl" x1="505" x2="885" y1="88" y2="88"/><text class="td" x="530" y="79" text-anchor="middle">#2</text><text class="td" x="600" y="79" text-anchor="middle">6.2</text><text class="td" x="685" y="79" text-anchor="middle" style="fill:#F49B7A;font-weight:700">s5</text><text class="td" x="770" y="79" text-anchor="middle">1.842</text><text class="td" x="850" y="79" text-anchor="middle">no</text></g><g class="tr"><rect class="hot" x="505" y="88" width="380" height="28"/><line class="rl" x1="505" x2="885" y1="116" y2="116"/><text class="td" x="530" y="107" text-anchor="middle">#3</text><text class="td" x="600" y="107" text-anchor="middle">6.2</text><text class="td" x="685" y="107" text-anchor="middle" style="fill:#C9971A;font-weight:700">s1</text><text class="td" x="770" y="107" text-anchor="middle">0.000</text><text class="td yes" x="850" y="107" text-anchor="middle">yes</text></g><g class="tr"><line class="rl" x1="505" x2="885" y1="144" y2="144"/><text class="td" x="530" y="135" text-anchor="middle">#4</text><text class="td" x="600" y="135" text-anchor="middle">6.2</text><text class="td" x="685" y="135" text-anchor="middle" style="fill:#7FA7F0;font-weight:700">s6</text><text class="td" x="770" y="135" text-anchor="middle">1.905</text><text class="td" x="850" y="135" text-anchor="middle">no</text></g><g class="tr"><line class="rl" x1="505" x2="885" y1="172" y2="172"/><text class="td" x="530" y="163" text-anchor="middle">#5</text><text class="td" x="600" y="163" text-anchor="middle">6.2</text><text class="td" x="685" y="163" text-anchor="middle" style="fill:#6CC3D5;font-weight:700">s2</text><text class="td" x="770" y="163" text-anchor="middle">1.879</text><text class="td" x="850" y="163" text-anchor="middle">no</text></g><g class="tr"><rect class="hot" x="505" y="172" width="380" height="28"/><line class="rl" x1="505" x2="885" y1="200" y2="200"/><text class="td" x="530" y="191" text-anchor="middle">#7</text><text class="td" x="600" y="191" text-anchor="middle">6.2</text><text class="td" x="685" y="191" text-anchor="middle" style="fill:#C9971A;font-weight:700">s1</text><text class="td" x="770" y="191" text-anchor="middle">0.000</text><text class="td yes" x="850" y="191" text-anchor="middle">yes</text></g><g class="tr"><line class="rl" x1="505" x2="885" y1="228" y2="228"/><text class="td" x="530" y="219" text-anchor="middle">#9</text><text class="td" x="600" y="219" text-anchor="middle">6.2</text><text class="td" x="685" y="219" text-anchor="middle" style="fill:#B39DDB;font-weight:700">s3</text><text class="td" x="770" y="219" text-anchor="middle">1.731</text><text class="td" x="850" y="219" text-anchor="middle">no</text></g><g class="tr"><line class="rl" x1="505" x2="885" y1="256" y2="256"/><text class="td" x="530" y="247" text-anchor="middle">#11</text><text class="td" x="600" y="247" text-anchor="middle">6.2</text><text class="td" x="685" y="247" text-anchor="middle" style="fill:#F49B7A;font-weight:700">s5</text><text class="td" x="770" y="247" text-anchor="middle">1.088</text><text class="td" x="850" y="247" text-anchor="middle">no</text></g><g class="tr"><rect class="hot" x="505" y="256" width="380" height="28"/><line class="rl" x1="505" x2="885" y1="284" y2="284"/><text class="td" x="530" y="275" text-anchor="middle">#12</text><text class="td" x="600" y="275" text-anchor="middle">6.2</text><text class="td" x="685" y="275" text-anchor="middle" style="fill:#C9971A;font-weight:700">s1</text><text class="td" x="770" y="275" text-anchor="middle">0.000</text><text class="td yes" x="850" y="275" text-anchor="middle">yes</text></g><text class="tnote" x="695" y="306" text-anchor="middle">one row per OHT per 0.1 s → 42 segment features</text></g></svg></div>
+    <div class="stepbar">
+      <button class="chip" id="mprev" aria-label="Previous step">‹ Back</button>
+      <p id="mcap" aria-live="polite"></p>
+      <button class="chip next" id="mnext">Next ›</button>
+    </div>
+    <div class="dots" id="mdots"><i></i><i></i><i></i></div>
+    <p class="note">Schematic layout and values, for illustration.</p>
+  </div>
+
+  <details class="more"><summary>Real examples: segmentation and detection</summary>
+    <div class="pipe">
+      <span>Frames, every 0.1 s</span>→<span>Track segmentation</span>→<span>OHT detection (YOLOv8l)</span>→<span>Tracking and stop</span>→<span>Features</span>
+    </div>
+    <div class="two mt pair">
+      <figure><img src="assets/img/track_segments.png" alt="Track centerline segments"><figcaption>Track cut into segments at load/unload, merge and branch points</figcaption></figure>
+      <figure><img src="assets/img/yolo_boxes.png" alt="YOLO boxes on OHTs"><figcaption>OHT detection: mAP50 0.991 on an unseen layout</figcaption></figure>
+    </div>
+  </details>
+
+  <h3 class="mt">Why the rule alone fails on video</h3>
+  <p>The video shows that an OHT stopped, but not <b>why</b>: whether it is blocked, waiting to merge, serving a port, or idle. Most wrong alarms are at branches and merges.</p>
+  <div class="prec">
+    <div class="pc"><b>62%</b><span>All</span><i><u style="width:62%"></u></i></div>
+    <div class="pc"><b>78%</b><span>Load/unload</span><i><u style="width:78%"></u></i></div>
+    <div class="pc bad"><b>32%</b><span>Branch</span><i><u style="width:32%"></u></i></div>
+    <div class="pc bad"><b>15%</b><span>Merge</span><i><u style="width:15%"></u></i></div>
+  </div>
+  <p class="note">Share of the direct rule's alarms that are right, by segment type.</p>
+
+  <h3 class="mt">42 features in 6 groups</h3>
+  <p>So we add feature groups where the rule fails, plus one OHT-specific group.</p>
+  <div class="fbar"><span style="flex:4;background:#AEB7C2" title="Current: 4">4</span><span style="flex:12;background:#1F4899" title="Temporal: 12">12</span><span style="flex:4;background:#3D74C9" title="Downstream: 4">4</span><span style="flex:4;background:#6E9BDC" title="Opposite merge: 4">4</span><span style="flex:15;background:#A3BFE8" title="Proportional: 15">15</span><span style="flex:3;background:#E07A1F" title="Stop cause: 3">3</span></div>
+  <div class="frows">
+      <div class="fr"><i class="sw" style="background:#AEB7C2"></i><b>Current <span>(4)</span></b><em><small>Base</small> what the direct rule sees</em></div>
+      <div class="fr"><i class="sw" style="background:#1F4899"></i><b>Temporal <span>(12)</span></b><em><small>Fixes</small> alarm starts or ends late</em></div>
+      <div class="fr"><i class="sw" style="background:#3D74C9"></i><b>Downstream <span>(4)</span></b><em><small>Fixes</small> a blocked OHT looks idle</em></div>
+      <div class="fr"><i class="sw" style="background:#6E9BDC"></i><b>Opposite merge <span>(4)</span></b><em><small>Fixes</small> an idle OHT looks like a merge wait</em></div>
+      <div class="fr"><i class="sw" style="background:#A3BFE8"></i><b>Proportional <span>(15)</span></b><em><small>Fixes</small> an OHT sits on a segment border</em></div>
+      <div class="fr oht"><i class="sw" style="background:#E07A1F"></i><b>Stop cause <span>(3)</span> <i class="pill2">OHT-specific</i></b><em><small>Reason</small> blocked, merge wait, or at a port</em></div>
+      </div>
+</section>
+
+<!-- ============ 5. RESULTS ============ -->
+<section class="wrap" id="results">
+  <h2>Results</h2>
+  <h3>Plant Simulation, test runs</h3>
+  <p class="lead">The proposed model has the highest F1, with the biggest gains at branches and merges.</p>
+  <div class="card">
+    <div class="tabs" id="metricTabs">
+      <button class="tab on" data-k="all">All</button>
+      <button class="tab" data-k="lu">Load/unload</button>
+      <button class="tab" data-k="br">Branch</button>
+      <button class="tab" data-k="mg">Merge</button>
+    </div>
+    <div id="bars" class="bars"></div>
+    <div class="mlegend">
+      <div><i style="background:#C3CBD0"></i><b>Direct rule</b><span>the selected rule applied to video</span></div>
+      <div><i style="background:#8FB1DE"></i><b>Basic model</b><span>LightGBM, 4 features</span></div>
+      <div><i style="background:#1F4899"></i><b>Proposed model</b><span>LightGBM, 42 features</span></div>
+    </div>
+    <p class="note">Metric: time-step F1, every segment, every 0.1 s.</p>
+  </div>
+
+  <h3 class="mt">New sites</h3>
+  <p class="lead">The model trained on Plant Simulation is tested on two other simulation tools with very different displays.<br>Zero-shot F1 beats the rule on both; 1 minute of new-site labels brings both to 0.83 or higher.</p>
+  <div class="card nsite">
+    <div class="nsl">
+      <div class="tabs" id="siteTabs">
+        <button class="tab on" data-s="0">Plant Simulation</button>
+        <button class="tab" data-s="1">xMS</button>
+        <button class="tab" data-s="2">AutoMod</button>
+      </div>
+      <img id="siteImg" src="assets/img/l1_wide.png" alt="">
+      <p class="sname" id="siteName"></p>
+      <p id="siteInfo"></p>
+    </div>
+    <div class="nsr">
+      <svg id="line" viewBox="0 0 640 380" role="img" aria-label="F1 on new sites vs minutes of labels"></svg>
+    </div>
+  </div>
+  <p class="note">Dashed: direct rule. Zero-shot: model frozen. k min: model fine-tuned on the first k minutes of the new site.</p>
+</section>
+
+<!-- ============ 6. LIMITATIONS ============ -->
+<section class="wrap" id="limits">
+  <h2>Limitations and future work</h2>
+  <h3>Idle OHT queues look like congestion</h3>
+  <p>Stopped OHTs with no task form the same picture as a real queue, so the video cannot show whether queued OHTs are idle.</p>
+  <figure class="zoomfig">
+      <div class="zoomwrap" id="zoomwrap">
+        <video id="zmain" poster="assets/img/idle_queue_poster.jpg" src="assets/video/idle_queue_error.mp4?v=2" autoplay muted loop playsinline></video>
+        <div class="zsrc" style="left:26.539%;top:40.598%;width:9.554%"></div>
+        <div class="zlens" style="left:53.079%;top:15.385%;width:29.724%"><canvas id="zlens"></canvas></div>
+        <svg class="zcall" viewBox="0 0 942 468" aria-hidden="true"><defs><marker id="zah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1B2A4A"/></marker></defs><line x1="340" y1="229" x2="500" y2="228" class="zl"/></svg>
+      </div>
+      <figcaption><b>Congestion label:</b> idle OHTs, no delayed task; <b>Proposed model:</b> congestion alarm</figcaption>
+    </figure>
+  <div class="lfw">
+    <div class="lcol lim"><h4>Limitations</h4>
+      <ul>
+        <li>Simulated displays only</li>
+        <li>Idle OHTs mistaken for queued ones</li>
+        <li>Congestion judged only at segment entry</li>
+      </ul>
+    </div>
+    <div class="lcol fut"><h4>Future work</h4>
+      <ul>
+        <li>A real fab display</li>
+        <li>Telling idle OHTs from queued ones</li>
+        <li>Congestion prediction</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="refs">
+  <h3>Acknowledgments</h3>
+  <p class="ack">This work was supported by the National IT Industry Promotion Agency (NIPA) funded by the Korea government (MSIT) (2025, PJT-25-080036).</p>
+  <h3>References</h3>
+  <ol class="refs">
+    <li>K. Bartlett, J. Lee, S. Ahmed, G. Nemhauser, J. Sokol, and B. Na, “Congestion-aware dynamic routing in automated material handling systems,” <i>Computers &amp; Industrial Engineering</i>, vol. 70, pp. 176–182, 2014.</li>
+    <li>S. Chetouane, S. Mabrouk, I. Jemili, and M. Mosbah, “Vision-based vehicle detection for road traffic congestion classification,” <i>Concurrency and Computation: Practice and Experience</i>, vol. 34, no. 7, p. e5983, 2022.</li>
+  </ol>
+</section>
+
+<footer class="wrap"><span>Data and AI Manufacturing Lab · KAIST<br>Contact: chien-shih@kaist.ac.kr · yjang@kaist.ac.kr<span class="copy">© 2026 DAIM Labs. All rights reserved.</span></span></footer>
+
+<script src="assets/main.js?v=21"></script>
+</body>
+</html>
