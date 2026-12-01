@@ -138,10 +138,10 @@ function el(tag, attrs = {}, parent, text) {
   const cap = document.getElementById('mcap'), prev = document.getElementById('mprev'), next = document.getElementById('mnext');
   const dots = [...document.querySelectorAll('#mdots i')];
   const caps = [
-    'Every 0.1 s, we take one frame of the monitoring display. Press <b>Next</b>.',
+    'Every 0.1&nbsp;s, we take one frame of the monitoring display. Press <b>Next</b>.',
     '<b>Track segmentation:</b> the track is cut only at load (L) and unload (U) points, merges and branches.',
     '<b>OHT detection (YOLOv8l):</b> every OHT on the display is boxed in each frame.',
-    '<b>Tracking and stop:</b> boxes matched across frames → one row per OHT per 0.1 s.'
+    '<b>Tracking and stop:</b> boxes matched across frames → one row per OHT per 0.1&nbsp;s.'
   ];
   let k = 0;
   const set = n => {
