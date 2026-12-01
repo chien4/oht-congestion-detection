@@ -406,7 +406,7 @@ img,video{-webkit-user-drag:none;user-drag:none}
 /* nav: links group; on phones brand on its own row, links scroll below */
 .navlinks{display:flex;gap:18px}
 @media (max-width:640px){
-  .navin{flex-wrap:wrap;height:auto;padding-block:8px;row-gap:4px;overflow:visible}
+  .navin{flex-wrap:wrap;height:auto;padding-block:10px;row-gap:10px;overflow:visible}
   .navin .brand{flex-basis:100%;margin-right:0}
   .navlinks{width:100%;overflow-x:auto;gap:16px;font-size:13.5px;padding-bottom:2px;scrollbar-width:none}
   .navlinks::-webkit-scrollbar{display:none}
