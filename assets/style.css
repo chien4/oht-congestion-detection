@@ -426,3 +426,6 @@ img,video{-webkit-user-drag:none;user-drag:none}
 }
 
 
+
+/* method animation: one-way travel direction chevrons on the track */
+#methanim .dir polyline{fill:none;stroke:#fff;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;opacity:.95}
